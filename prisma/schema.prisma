@@ -1,0 +1,107 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  githubId  String   @unique
+  login     String
+  name      String?
+  email     String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  specs       SpecDocument[]
+  validations Validation[]
+}
+
+model SpecDocument {
+  id            String     @id @default(cuid())
+  userId        String
+  repositoryId  String
+  specType      SpecType
+  source        SpecSource
+  fileName      String
+  content       String     @db.Text
+  fileSizeBytes Int
+  repoPath      String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  user              User         @relation(fields: [userId], references: [id])
+  validationsAsPrd  Validation[] @relation("PrdSpec")
+  validationsAsTech Validation[] @relation("TechSpec")
+
+  @@unique([userId, repositoryId, specType])
+  @@index([userId, repositoryId])
+}
+
+model Validation {
+  id                String           @id @default(cuid())
+  userId            String
+  repositoryId      String
+  prdSpecId         String?
+  techSpecId        String?
+  status            ValidationStatus @default(PENDING)
+  complianceRate    Float?
+  totalItems        Int              @default(0)
+  compliantCount    Int              @default(0)
+  nonCompliantCount Int              @default(0)
+  unverifiableCount Int              @default(0)
+  startedAt         DateTime         @default(now())
+  completedAt       DateTime?
+  expiresAt         DateTime
+
+  user     User             @relation(fields: [userId], references: [id])
+  prdSpec  SpecDocument?    @relation("PrdSpec", fields: [prdSpecId], references: [id])
+  techSpec SpecDocument?    @relation("TechSpec", fields: [techSpecId], references: [id])
+  items    ValidationItem[]
+
+  @@index([userId, repositoryId])
+  @@index([expiresAt])
+}
+
+model ValidationItem {
+  id                 String     @id @default(cuid())
+  validationId       String
+  specType           SpecType
+  specSection        String
+  specContent        String     @db.Text
+  status             ItemStatus
+  relatedFilePath    String?
+  relatedCodeSnippet String?    @db.Text
+  reasoning          String     @db.Text
+
+  validation Validation @relation(fields: [validationId], references: [id], onDelete: Cascade)
+
+  @@index([validationId, status])
+}
+
+enum SpecType {
+  PRD
+  TECH_SPEC
+}
+
+enum SpecSource {
+  UPLOAD
+  REPO_PATH
+}
+
+enum ValidationStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ItemStatus {
+  COMPLIANT
+  NON_COMPLIANT
+  UNVERIFIABLE
+}
